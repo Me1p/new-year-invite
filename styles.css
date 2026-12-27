@@ -589,12 +589,16 @@ body.is-open .ambient__glow--center {
 
 .tree-card__content {
   position: absolute;
-  inset: 53% 13% 8%;
+  inset: 57.3% 13% 5%;
   z-index: 2;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
   pointer-events: none;
+}
+
+.tree-card:focus {
+  outline: none;
 }
 
 .tree-card__text {
@@ -797,9 +801,7 @@ body.is-open .ambient__glow--center {
 }
 
 .hint:hover,
-.hint:focus-visible,
-.close-btn:hover:not(:disabled),
-.close-btn:focus-visible {
+.hint:focus-visible {
   border-color: rgba(255, 236, 200, .72);
   background: rgba(18, 46, 88, .56);
   color: #fff;
@@ -857,16 +859,6 @@ body.is-open .ambient__glow--center {
 
 .stage[data-state="open"] .actions .btn:not(:disabled) {
   pointer-events: auto;
-}
-
-.close-btn {
-  padding: 13px 22px 13px 18px;
-}
-
-.close-btn svg {
-  flex: none;
-  width: 14px;
-  height: 14px;
 }
 
 .accept-btn {

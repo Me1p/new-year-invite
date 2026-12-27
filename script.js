@@ -4,7 +4,8 @@
   /* ========================================================================
      Текст приглашения — меняется здесь, вёрстка подстроится сама.
      question — строки на открытке (style: 'lead' — строка поменьше, 'big' — крупная),
-     note — подпись под разделителем, acceptedNote — подпись после согласия.
+     note — подпись под разделителем (по умолчанию пусто; можно добавить строки),
+     acceptedNote — подпись, которая появляется после согласия.
      ======================================================================== */
   const INVITE = {
     title: 'Новый год вместе ✨',
@@ -13,14 +14,14 @@
       { text: 'Новый год', style: 'big' },
       { text: 'вместе?', style: 'big' },
     ],
-    note: ['ты, я, мандарины', 'и снег за окном'],
+    note: [],
     acceptedNote: ['Ура! Новый год', 'встречаем вместе!'],
     acceptLabel: 'согласна!',
     acceptDoneLabel: 'до встречи!',
     status: {
       closed: 'Приглашение закрыто. Нажми, чтобы открыть.',
       opening: 'Приглашение открывается…',
-      open: 'Давай встретим Новый год вместе? ты, я, мандарины и снег за окном.',
+      open: 'Давай встретим Новый год вместе?',
       closing: 'Закрываю приглашение…',
       accepted: 'Ура! Новый год встречаем вместе!',
     },
@@ -504,9 +505,10 @@
   const stage = document.getElementById('stage');
   const envelope = document.getElementById('envelope');
   const openHint = document.getElementById('openHint');
-  const closeBtn = document.getElementById('closeBtn');
   const acceptBtn = document.getElementById('acceptBtn');
+  const acceptBtn2 = document.getElementById('acceptBtn2');
   const acceptLabel = document.getElementById('acceptLabel');
+  const acceptLabel2 = document.getElementById('acceptLabel2');
   const treeCard = document.getElementById('treeCard');
   const fxLayer = document.getElementById('fxLayer');
   const statusEl = document.getElementById('status');
@@ -514,9 +516,12 @@
   const noteVerse = document.getElementById('noteVerse');
   const cardText = document.getElementById('cardText');
 
-  if (!stage || !envelope || !openHint || !closeBtn || !acceptBtn || !treeCard || !fxLayer || !mainVerse || !noteVerse || !cardText) {
+  if (!stage || !envelope || !openHint || !acceptBtn || !acceptBtn2 || !acceptLabel || !acceptLabel2 || !treeCard || !fxLayer || !mainVerse || !noteVerse || !cardText) {
     return;
   }
+
+  const acceptBtns = [acceptBtn, acceptBtn2];
+  const acceptLabels = [acceptLabel, acceptLabel2];
 
   const OPEN_DURATION = 2350;
   const CLOSE_DURATION = 470;
@@ -575,14 +580,25 @@
     }
   }
 
+  const cardLabel = (...parts) => parts.map(plainText).filter(Boolean).join(' ');
+
   function resetInvitation() {
     accepted = false;
     stage.dataset.accepted = 'false';
     noteVerse.style.removeProperty('--base');
     renderVerse(mainVerse, INVITE.question, false);
     renderVerse(noteVerse, INVITE.note, false);
-    cardText.setAttribute('aria-label', `${plainText(INVITE.question)} ${plainText(INVITE.note)}`);
-    acceptLabel.textContent = INVITE.acceptLabel;
+    cardText.setAttribute('aria-label', cardLabel(INVITE.question, INVITE.note));
+    for (const label of acceptLabels) label.textContent = INVITE.acceptLabel;
+  }
+
+  function setAcceptEnabled(enabled) {
+    for (const btn of acceptBtns) {
+      btn.disabled = !enabled;
+      btn.tabIndex = enabled ? 0 : -1;
+      if (enabled) btn.removeAttribute('aria-hidden');
+      else btn.setAttribute('aria-hidden', 'true');
+    }
   }
 
   resetInvitation();
@@ -666,17 +682,11 @@
     openHint.tabIndex = 0;
     openHint.removeAttribute('aria-hidden');
 
-    closeBtn.disabled = true;
-    closeBtn.tabIndex = -1;
-    closeBtn.setAttribute('aria-hidden', 'true');
-
-    acceptBtn.disabled = true;
-    acceptBtn.tabIndex = -1;
-    acceptBtn.setAttribute('aria-hidden', 'true');
+    setAcceptEnabled(false);
+    for (const btn of acceptBtns) btn.blur();
+    treeCard.blur();
 
     treeCard.setAttribute('aria-hidden', 'true');
-    closeBtn.blur();
-    acceptBtn.blur();
   }
 
   function openCard() {
@@ -696,13 +706,7 @@
     openHint.tabIndex = -1;
     openHint.setAttribute('aria-hidden', 'true');
 
-    closeBtn.disabled = true;
-    closeBtn.tabIndex = -1;
-    closeBtn.setAttribute('aria-hidden', 'true');
-
-    acceptBtn.disabled = true;
-    acceptBtn.tabIndex = -1;
-    acceptBtn.setAttribute('aria-hidden', 'true');
+    setAcceptEnabled(false);
 
     treeCard.setAttribute('aria-hidden', 'false');
     statusEl.textContent = INVITE.status.opening;
@@ -718,16 +722,10 @@
       state = 'open';
       stage.dataset.state = 'open';
 
-      closeBtn.disabled = false;
-      closeBtn.tabIndex = 0;
-      closeBtn.removeAttribute('aria-hidden');
-
-      acceptBtn.disabled = false;
-      acceptBtn.tabIndex = 0;
-      acceptBtn.removeAttribute('aria-hidden');
+      setAcceptEnabled(true);
 
       statusEl.textContent = INVITE.status.open;
-      closeBtn.focus({ preventScroll: true });
+      acceptBtn.focus({ preventScroll: true });
     }, duration);
   }
 
@@ -743,15 +741,9 @@
     stage.dataset.state = 'closing';
     document.body.classList.remove('is-open');
 
-    closeBtn.disabled = true;
-    closeBtn.tabIndex = -1;
-    closeBtn.setAttribute('aria-hidden', 'true');
-    closeBtn.blur();
-
-    acceptBtn.disabled = true;
-    acceptBtn.tabIndex = -1;
-    acceptBtn.setAttribute('aria-hidden', 'true');
-    acceptBtn.blur();
+    setAcceptEnabled(false);
+    for (const btn of acceptBtns) btn.blur();
+    treeCard.blur();
 
     treeCard.setAttribute('aria-hidden', 'true');
     statusEl.textContent = INVITE.status.closing;
@@ -775,18 +767,18 @@
 
     accepted = true;
     stage.dataset.accepted = 'true';
-    acceptBtn.disabled = true;
-    acceptBtn.tabIndex = -1;
-    acceptLabel.textContent = INVITE.acceptDoneLabel;
+    setAcceptEnabled(false);
+    for (const btn of acceptBtns) btn.blur();
+    for (const label of acceptLabels) label.textContent = INVITE.acceptDoneLabel;
 
     noteVerse.style.setProperty('--base', '.08s');
     renderVerse(noteVerse, INVITE.acceptedNote, true);
-    cardText.setAttribute('aria-label', `${plainText(INVITE.question)} ${plainText(INVITE.acceptedNote)}`);
+    cardText.setAttribute('aria-label', cardLabel(INVITE.question, INVITE.acceptedNote));
     statusEl.textContent = INVITE.status.accepted;
 
     launchBurst(true);
     fireworks.launch(8);
-    closeBtn.focus({ preventScroll: true });
+    treeCard.focus({ preventScroll: true });
   }
 
   // Первичное состояние (на случай, если страница восстановилась из кэша).
@@ -796,8 +788,7 @@
 
   envelope.addEventListener('click', openCard);
   openHint.addEventListener('click', openCard);
-  closeBtn.addEventListener('click', closeCard);
-  acceptBtn.addEventListener('click', acceptInvite);
+  for (const btn of acceptBtns) btn.addEventListener('click', acceptInvite);
 
   // Клик по любому свободному месту сцены в закрытом состоянии тоже открывает конверт.
   stage.addEventListener('click', (event) => {

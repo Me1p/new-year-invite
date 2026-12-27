@@ -145,7 +145,7 @@
       </button>
 
       <!-- Открытка-ёлка -->
-      <div class="tree-card" id="treeCard" aria-hidden="true">
+      <div class="tree-card" id="treeCard" tabindex="-1" aria-hidden="true">
         <div class="tree-card__halo" aria-hidden="true"></div>
 
         <svg class="tree-card__shape" viewBox="0 0 600 700" aria-hidden="true" focusable="false">
@@ -305,7 +305,7 @@
         </svg>
 
         <div class="tree-card__content">
-          <p class="tree-card__text" id="cardText" aria-label="Давай встретим Новый год вместе? ты, я, мандарины и снег за окном">
+          <p class="tree-card__text" id="cardText" aria-label="Давай встретим Новый год вместе?">
             <span class="verse verse--main" id="mainVerse"></span>
 
             <span class="verse-divider" aria-hidden="true">
@@ -327,12 +327,12 @@
       <div class="actions">
         <button class="btn accept-btn" id="acceptBtn" type="button" tabindex="-1" aria-hidden="true" disabled>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 Q14 10 22 12 Q14 14 12 22 Q10 14 2 12 Q10 10 12 2 Z"/></svg>
-          <span id="acceptLabel">согласна!</span>
+          <span class="accept-label" id="acceptLabel">согласна!</span>
         </button>
 
-        <button class="btn close-btn" id="closeBtn" type="button" tabindex="-1" aria-hidden="true" disabled>
-          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4.5v4.2h4.2"/></svg>
-          <span>закрыть</span>
+        <button class="btn accept-btn" id="acceptBtn2" type="button" tabindex="-1" aria-hidden="true" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 Q14 10 22 12 Q14 14 12 22 Q10 14 2 12 Q10 10 12 2 Z"/></svg>
+          <span class="accept-label" id="acceptLabel2">согласна!</span>
         </button>
       </div>
     </div>
