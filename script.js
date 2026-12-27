@@ -5,7 +5,9 @@
      Текст приглашения — меняется здесь, вёрстка подстроится сама.
      question — строки на открытке (style: 'lead' — строка поменьше, 'big' — крупная),
      note — подпись под разделителем (по умолчанию пусто; можно добавить строки),
-     acceptedNote — подпись, которая появляется после согласия.
+     acceptedNote — подпись, которая появляется после согласия,
+     acceptLabel — текст двух кнопок «согласна!»,
+     acceptDoneLabel — текст одной кнопки «до встречи!» после согласия.
      ======================================================================== */
   const INVITE = {
     title: 'Новый год вместе ✨',
@@ -33,6 +35,22 @@
     youtubeId: 'IkxP567p8oc',
     volume: 35,
   };
+
+  // Ссылка для кнопки «до встречи!». Хранится в закодированном виде (XOR + base64),
+  // чтобы адрес не был виден в HTML и не всплывал в подсказке браузера заранее.
+  const MEET_LINK = {
+    blob: 'BRERBF4JHgFGRRpLHBtYR0RMVBwOCghbWlJFTVkNG1g0MERSAksAAA4fBg==',
+    key: 'meet-31.12',
+  };
+
+  function decodeMeetLink() {
+    const raw = window.atob(MEET_LINK.blob);
+    let url = '';
+    for (let i = 0; i < raw.length; i += 1) {
+      url += String.fromCharCode(raw.charCodeAt(i) ^ MEET_LINK.key.charCodeAt(i % MEET_LINK.key.length));
+    }
+    return url;
+  }
 
   // В статичном HTML title пустой, чтобы мессенджеры не показывали превью ссылки.
   document.title = INVITE.title;
@@ -868,9 +886,11 @@
      ======================================================================== */
   const stage = document.getElementById('stage');
   const envelope = document.getElementById('envelope');
-  const openHint = document.getElementById('openHint');
   const acceptBtn = document.getElementById('acceptBtn');
-  const acceptLabel = document.getElementById('acceptLabel');
+  const acceptBtn2 = document.getElementById('acceptBtn2');
+  const meetBtn = document.getElementById('meetBtn');
+  const meetLabel = document.getElementById('meetLabel');
+  const acceptLabels = [document.getElementById('acceptLabel'), document.getElementById('acceptLabel2')];
   const treeCard = document.getElementById('treeCard');
   const fxLayer = document.getElementById('fxLayer');
   const statusEl = document.getElementById('status');
@@ -878,9 +898,11 @@
   const noteVerse = document.getElementById('noteVerse');
   const cardText = document.getElementById('cardText');
 
-  if (!stage || !envelope || !openHint || !acceptBtn || !acceptLabel || !treeCard || !fxLayer || !mainVerse || !noteVerse || !cardText) {
+  if (!stage || !envelope || !acceptBtn || !acceptBtn2 || !meetBtn || !meetLabel || !treeCard || !fxLayer || !mainVerse || !noteVerse || !cardText || acceptLabels.some((label) => !label)) {
     return;
   }
+
+  const acceptBtns = [acceptBtn, acceptBtn2];
 
   const OPEN_DURATION = 2350;
   const CLOSE_DURATION = 470;
@@ -948,14 +970,28 @@
     renderVerse(mainVerse, INVITE.question, false);
     renderVerse(noteVerse, INVITE.note, false);
     cardText.setAttribute('aria-label', cardLabel(INVITE.question, INVITE.note));
-    acceptLabel.textContent = INVITE.acceptLabel;
+    acceptLabels.forEach((label) => {
+      label.textContent = INVITE.acceptLabel;
+    });
+    meetLabel.textContent = INVITE.acceptDoneLabel;
+    setAcceptEnabled(false);
+    setMeetEnabled(false);
   }
 
   function setAcceptEnabled(enabled) {
-    acceptBtn.disabled = !enabled;
-    acceptBtn.tabIndex = enabled ? 0 : -1;
-    if (enabled) acceptBtn.removeAttribute('aria-hidden');
-    else acceptBtn.setAttribute('aria-hidden', 'true');
+    acceptBtns.forEach((btn) => {
+      btn.disabled = !enabled;
+      btn.tabIndex = enabled ? 0 : -1;
+      if (enabled) btn.removeAttribute('aria-hidden');
+      else btn.setAttribute('aria-hidden', 'true');
+    });
+  }
+
+  function setMeetEnabled(enabled) {
+    meetBtn.disabled = !enabled;
+    meetBtn.tabIndex = enabled ? 0 : -1;
+    if (enabled) meetBtn.removeAttribute('aria-hidden');
+    else meetBtn.setAttribute('aria-hidden', 'true');
   }
 
   resetInvitation();
@@ -1035,12 +1071,10 @@
     envelope.tabIndex = 0;
     envelope.removeAttribute('aria-hidden');
 
-    openHint.disabled = false;
-    openHint.tabIndex = 0;
-    openHint.removeAttribute('aria-hidden');
-
     setAcceptEnabled(false);
-    acceptBtn.blur();
+    acceptBtns.forEach((btn) => btn.blur());
+    setMeetEnabled(false);
+    meetBtn.blur();
     treeCard.blur();
 
     treeCard.setAttribute('aria-hidden', 'true');
@@ -1063,11 +1097,8 @@
     envelope.tabIndex = -1;
     envelope.setAttribute('aria-hidden', 'true');
 
-    openHint.disabled = true;
-    openHint.tabIndex = -1;
-    openHint.setAttribute('aria-hidden', 'true');
-
     setAcceptEnabled(false);
+    setMeetEnabled(false);
 
     treeCard.setAttribute('aria-hidden', 'false');
     statusEl.textContent = INVITE.status.opening;
@@ -1104,7 +1135,9 @@
     music.stop();
 
     setAcceptEnabled(false);
-    acceptBtn.blur();
+    setMeetEnabled(false);
+    acceptBtns.forEach((btn) => btn.blur());
+    meetBtn.blur();
     treeCard.blur();
 
     treeCard.setAttribute('aria-hidden', 'true');
@@ -1130,8 +1163,8 @@
     accepted = true;
     stage.dataset.accepted = 'true';
     setAcceptEnabled(false);
-    acceptBtn.blur();
-    acceptLabel.textContent = INVITE.acceptDoneLabel;
+    acceptBtns.forEach((btn) => btn.blur());
+    setMeetEnabled(true);
     sfx.accept();
 
     noteVerse.style.setProperty('--base', '.08s');
@@ -1141,7 +1174,22 @@
 
     launchBurst(true);
     fireworks.launch(8);
-    treeCard.focus({ preventScroll: true });
+    meetBtn.focus({ preventScroll: true });
+  }
+
+  function openMeetLink() {
+    if (state !== 'open' || !accepted) return;
+
+    // Адрес собирается только в момент клика и открывается в новой вкладке:
+    // в разметке и подсказке браузера ссылка заранее не светится.
+    const link = document.createElement('a');
+    link.href = decodeMeetLink();
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
   }
 
   // Первичное состояние (на случай, если страница восстановилась из кэша).
@@ -1150,8 +1198,8 @@
   setClosedControls();
 
   envelope.addEventListener('click', openCard);
-  openHint.addEventListener('click', openCard);
-  acceptBtn.addEventListener('click', acceptInvite);
+  acceptBtns.forEach((btn) => btn.addEventListener('click', acceptInvite));
+  meetBtn.addEventListener('click', openMeetLink);
 
   // Заранее готовим плеер YouTube, чтобы музыка стартовала сразу по клику.
   const warmMusic = () => window.setTimeout(() => music.preload(), 500);
