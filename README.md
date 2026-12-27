@@ -2,6 +2,8 @@
 
 Одностраничный сайт-открытка: ночное небо, снегопад, конверт с сургучной печатью и ёлка-открытка с приглашением встретить Новый год вместе.
 
+**Опубликован:** https://me1p.github.io/new-year-invite/
+
 ## Структура
 
 ```
@@ -68,9 +70,9 @@ git init
 git add .
 git commit -m "Новогоднее приглашение"
 gh repo create new-year-invite --public --source=. --remote=origin --push
-gh api -X POST repos/{owner}/new-year-invite/pages -f "source[branch]=main" -f "source[path]=/"
+gh api -X POST repos/Me1p/new-year-invite/pages -f "source[branch]=main" -f "source[path]=/"
 ```
 
-После публикации сайт будет доступен по адресу `https://<user>.github.io/new-year-invite/`.
+После публикации сайт доступен по адресу `https://me1p.github.io/new-year-invite/`.
 
 Ссылка не индексируется поисковиками (`robots.txt` и `meta robots`), а `<title>` в HTML пустой и подставляется из `script.js` — чтобы мессенджеры не строили превью.
