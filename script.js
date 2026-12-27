@@ -38,8 +38,9 @@
 
   // Ссылка для кнопки «до встречи!». Хранится в закодированном виде (XOR + base64),
   // чтобы адрес не был виден в HTML и не всплывал в подсказке браузера заранее.
+  // Внутри — watch-ссылка с autoplay=1, чтобы YouTube запускал ролик сразу.
   const MEET_LINK = {
-    blob: 'BRERBF4JHgFGRRpLHBtYR0RMVBwOCghbWlJFTVkNG1g0MERSAksAAA4fBg==',
+    blob: 'BRERBF4JHgFGRRpLHBtYR0RMVBwOCghbWlJFTVkNG1g0MERSAksAAA4fBlJMRkVBQV4MHFhF',
     key: 'meet-31.12',
   };
 
