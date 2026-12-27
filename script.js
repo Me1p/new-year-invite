@@ -27,6 +27,13 @@
     },
   };
 
+  // Фоновая музыка: ролик YouTube, который запускается при открытии конверта.
+  // Без интернета или при недоступности YouTube сайт просто работает без музыки.
+  const MUSIC = {
+    youtubeId: 'IkxP567p8oc',
+    volume: 35,
+  };
+
   // В статичном HTML title пустой, чтобы мессенджеры не показывали превью ссылки.
   document.title = INVITE.title;
 
@@ -500,15 +507,370 @@
   })();
 
   /* ========================================================================
+     Звуки открытки: шелест конверта, печать и искры (Web Audio, без файлов)
+     ======================================================================== */
+  const sfx = (() => {
+    let ctx = null;
+    let noise = null;
+
+    function getContext() {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return null;
+      if (!ctx) {
+        try {
+          ctx = new AudioCtx();
+        } catch (error) {
+          return null;
+        }
+      }
+      if (ctx.state === 'suspended') {
+        const resumed = ctx.resume();
+        if (resumed && typeof resumed.catch === 'function') resumed.catch(() => {});
+      }
+      return ctx;
+    }
+
+    function getNoise(context) {
+      if (noise) return noise;
+      const frames = Math.floor(context.sampleRate * 1.6);
+      const buffer = context.createBuffer(1, frames, context.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < frames; i += 1) data[i] = Math.random() * 2 - 1;
+      noise = buffer;
+      return noise;
+    }
+
+    function noiseBurst(context, output, when, options) {
+      const source = context.createBufferSource();
+      source.buffer = getNoise(context);
+      source.loop = true;
+
+      const filter = context.createBiquadFilter();
+      filter.type = options.type || 'bandpass';
+      filter.Q.value = options.q || 0.8;
+      filter.frequency.setValueAtTime(options.from, when);
+      if (options.to) filter.frequency.exponentialRampToValueAtTime(options.to, when + options.dur);
+
+      const gain = context.createGain();
+      gain.gain.setValueAtTime(0.0001, when);
+      gain.gain.exponentialRampToValueAtTime(options.gain, when + (options.attack || 0.01));
+      gain.gain.exponentialRampToValueAtTime(0.0001, when + options.dur);
+
+      source.connect(filter);
+      filter.connect(gain);
+      gain.connect(output);
+      source.start(when);
+      source.stop(when + options.dur + 0.05);
+    }
+
+    function tone(context, output, when, options) {
+      const osc = context.createOscillator();
+      osc.type = options.type || 'sine';
+      osc.frequency.setValueAtTime(options.from, when);
+      if (options.to) osc.frequency.exponentialRampToValueAtTime(options.to, when + options.dur);
+
+      const gain = context.createGain();
+      gain.gain.setValueAtTime(0.0001, when);
+      gain.gain.exponentialRampToValueAtTime(options.gain, when + (options.attack || 0.008));
+      gain.gain.exponentialRampToValueAtTime(0.0001, when + options.dur);
+
+      osc.connect(gain);
+      gain.connect(output);
+      osc.start(when);
+      osc.stop(when + options.dur + 0.05);
+    }
+
+    function playOpen() {
+      const context = getContext();
+      if (!context) return;
+
+      const now = context.currentTime + 0.01;
+      const master = context.createGain();
+      master.gain.value = 0.8;
+      master.connect(context.destination);
+
+      // Печать: сухой щелчок и мягкий низкий «тук».
+      noiseBurst(context, master, now, { from: 2400, to: 900, dur: 0.085, gain: 0.26, q: 0.7, attack: 0.004 });
+      tone(context, master, now, { from: 170, to: 78, dur: 0.16, gain: 0.2, attack: 0.006 });
+
+      // Клапан: шелест бумаги в два слоя.
+      noiseBurst(context, master, now + 0.04, { from: 650, to: 2800, dur: 0.5, gain: 0.19, q: 1.1, attack: 0.07 });
+      noiseBurst(context, master, now + 0.08, { from: 3200, to: 1300, dur: 0.58, gain: 0.07, q: 0.9, attack: 0.09 });
+
+      // Искры, когда появляется ёлка.
+      const notes = [1318.51, 1567.98, 1975.53, 2637.02];
+      notes.forEach((freq, index) => {
+        const at = now + 0.62 + index * 0.085;
+        tone(context, master, at, { type: 'triangle', from: freq, dur: 0.5, gain: 0.055 - index * 0.006, attack: 0.012 });
+        tone(context, master, at, { type: 'sine', from: freq * 2, dur: 0.32, gain: 0.016, attack: 0.01 });
+      });
+    }
+
+    function playAccept() {
+      const context = getContext();
+      if (!context) return;
+
+      const now = context.currentTime + 0.01;
+      const master = context.createGain();
+      master.gain.value = 0.65;
+      master.connect(context.destination);
+
+      // Мягкий залп и россыпь искр.
+      tone(context, master, now, { from: 135, to: 52, dur: 0.42, gain: 0.28, attack: 0.01 });
+      noiseBurst(context, master, now, { from: 700, to: 180, dur: 0.5, gain: 0.18, q: 0.6, attack: 0.012 });
+      noiseBurst(context, master, now + 0.22, { from: 3600, to: 1600, dur: 0.7, gain: 0.06, q: 0.8, attack: 0.05 });
+
+      const notes = [1046.5, 1318.51, 1567.98, 2093];
+      notes.forEach((freq, index) => {
+        tone(context, master, now + 0.12 + index * 0.07, { type: 'triangle', from: freq, dur: 0.55, gain: 0.05, attack: 0.012 });
+      });
+    }
+
+    return { open: playOpen, accept: playAccept };
+  })();
+
+  /* ========================================================================
+     Фоновая музыка: скрытый плеер YouTube IFrame API.
+     Стартует при открытии конверта (клик — жест пользователя), кнопка в углу
+     ставит на паузу и возвращает звук. Без сети кнопка просто прячется.
+     ======================================================================== */
+  const music = (() => {
+    const btn = document.getElementById('musicBtn');
+    const mount = document.getElementById('ytPlayer');
+    if (!btn || !mount || !MUSIC.youtubeId) {
+      return { start() {}, stop() {}, preload() {} };
+    }
+
+    let player = null;
+    let ready = false;
+    let failed = false;
+    let wanted = false;
+    let apiLoading = false;
+    let pendingUnmute = false;
+    let playback = -1;
+    let fadeTimer = 0;
+    let failTimer = 0;
+
+    function clearFade() {
+      if (fadeTimer) {
+        window.clearInterval(fadeTimer);
+        fadeTimer = 0;
+      }
+    }
+
+    function setUi() {
+      let state = 'loading';
+      if (failed) state = 'error';
+      else if (!wanted) state = 'off';
+      else if (ready && playback === 1) state = 'on';
+
+      btn.dataset.state = state;
+      btn.setAttribute('aria-pressed', String(wanted && !failed));
+      btn.setAttribute('aria-label', failed ? 'музыка недоступна' : wanted ? 'выключить музыку' : 'включить музыку');
+      if (failed) btn.hidden = true;
+    }
+
+    function fail() {
+      if (failed) return;
+      failed = true;
+      wanted = false;
+      pendingUnmute = false;
+      clearFade();
+      window.clearTimeout(failTimer);
+      setUi();
+    }
+
+    function fadeTo(target, ms) {
+      clearFade();
+      if (!ready || !player) return;
+      const from = Math.max(0, Math.min(100, Number(player.getVolume()) || 0));
+      const steps = Math.max(1, Math.round(ms / 60));
+      let step = 0;
+      fadeTimer = window.setInterval(() => {
+        step += 1;
+        if (!ready || !player) {
+          clearFade();
+          return;
+        }
+        const value = Math.round(from + ((target - from) * step) / steps);
+        player.setVolume(value);
+        if (step >= steps) {
+          player.setVolume(target);
+          clearFade();
+        }
+      }, 60);
+    }
+
+    function begin(withGesture) {
+      if (!ready || !player || !wanted || failed) return;
+      clearFade();
+      player.setVolume(0);
+
+      if (playback === 1) {
+        pendingUnmute = false;
+        player.unMute();
+        fadeTo(MUSIC.volume, 1000);
+        return;
+      }
+
+      if (withGesture) {
+        pendingUnmute = false;
+        player.unMute();
+      } else {
+        // Если плеер догрузился уже после клика — стартуем без звука,
+        // а звук плавно включаем, когда пойдёт воспроизведение.
+        pendingUnmute = true;
+        player.mute();
+      }
+
+      player.playVideo();
+      setUi();
+    }
+
+    function onReady() {
+      ready = true;
+      window.clearTimeout(failTimer);
+      if (wanted) begin(false);
+      setUi();
+    }
+
+    function onStateChange(event) {
+      playback = event.data;
+
+      if (playback === 1) {
+        if (wanted) {
+          if (pendingUnmute) {
+            pendingUnmute = false;
+            player.unMute();
+            player.setVolume(0);
+          }
+          if (!fadeTimer) fadeTo(MUSIC.volume, 1400);
+        } else {
+          player.pauseVideo();
+        }
+      } else if (playback === 0 && wanted) {
+        // Страховка на случай, если параметр loop не сработал.
+        player.seekTo(0);
+        player.playVideo();
+      }
+
+      setUi();
+    }
+
+    function createPlayer() {
+      if (failed) return;
+
+      const playerVars = {
+        autoplay: 0,
+        controls: 0,
+        disablekb: 1,
+        fs: 0,
+        iv_load_policy: 3,
+        loop: 1,
+        modestbranding: 1,
+        playsinline: 1,
+        playlist: MUSIC.youtubeId,
+        rel: 0,
+      };
+      const origin = window.location.origin;
+      if (origin && origin !== 'null') playerVars.origin = origin;
+
+      try {
+        player = new window.YT.Player(mount, {
+          width: 1,
+          height: 1,
+          videoId: MUSIC.youtubeId,
+          playerVars,
+          events: {
+            onReady,
+            onStateChange,
+            onError: fail,
+          },
+        });
+      } catch (error) {
+        fail();
+      }
+    }
+
+    function ensureApi() {
+      if (apiLoading || failed || ready || player) return;
+
+      if (window.YT && typeof window.YT.Player === 'function') {
+        createPlayer();
+        return;
+      }
+
+      apiLoading = true;
+      window.onYouTubeIframeAPIReady = () => {
+        apiLoading = false;
+        createPlayer();
+      };
+
+      const script = document.createElement('script');
+      script.src = 'https://www.youtube.com/iframe_api';
+      script.async = true;
+      script.onerror = fail;
+      document.head.appendChild(script);
+
+      failTimer = window.setTimeout(() => {
+        if (!ready) fail();
+      }, 15000);
+    }
+
+    function start() {
+      if (failed) return;
+      btn.hidden = false;
+      wanted = true;
+      setUi();
+
+      if (ready) {
+        begin(true);
+      } else {
+        ensureApi();
+      }
+    }
+
+    function preload() {
+      if (failed || ready || player) return;
+      ensureApi();
+    }
+
+    function stop() {
+      wanted = false;
+      pendingUnmute = false;
+      clearFade();
+      if (ready && player) player.pauseVideo();
+      setUi();
+    }
+
+    function toggle() {
+      if (failed) return;
+      if (wanted) {
+        stop();
+      } else {
+        wanted = true;
+        setUi();
+        if (ready) begin(true);
+        else ensureApi();
+      }
+    }
+
+    btn.addEventListener('click', (event) => {
+      event.stopPropagation();
+      toggle();
+    });
+
+    return { start, stop, preload };
+  })();
+
+  /* ========================================================================
      Логика приглашения: closed → opening → open → closing → closed
      ======================================================================== */
   const stage = document.getElementById('stage');
   const envelope = document.getElementById('envelope');
   const openHint = document.getElementById('openHint');
   const acceptBtn = document.getElementById('acceptBtn');
-  const acceptBtn2 = document.getElementById('acceptBtn2');
   const acceptLabel = document.getElementById('acceptLabel');
-  const acceptLabel2 = document.getElementById('acceptLabel2');
   const treeCard = document.getElementById('treeCard');
   const fxLayer = document.getElementById('fxLayer');
   const statusEl = document.getElementById('status');
@@ -516,12 +878,9 @@
   const noteVerse = document.getElementById('noteVerse');
   const cardText = document.getElementById('cardText');
 
-  if (!stage || !envelope || !openHint || !acceptBtn || !acceptBtn2 || !acceptLabel || !acceptLabel2 || !treeCard || !fxLayer || !mainVerse || !noteVerse || !cardText) {
+  if (!stage || !envelope || !openHint || !acceptBtn || !acceptLabel || !treeCard || !fxLayer || !mainVerse || !noteVerse || !cardText) {
     return;
   }
-
-  const acceptBtns = [acceptBtn, acceptBtn2];
-  const acceptLabels = [acceptLabel, acceptLabel2];
 
   const OPEN_DURATION = 2350;
   const CLOSE_DURATION = 470;
@@ -589,16 +948,14 @@
     renderVerse(mainVerse, INVITE.question, false);
     renderVerse(noteVerse, INVITE.note, false);
     cardText.setAttribute('aria-label', cardLabel(INVITE.question, INVITE.note));
-    for (const label of acceptLabels) label.textContent = INVITE.acceptLabel;
+    acceptLabel.textContent = INVITE.acceptLabel;
   }
 
   function setAcceptEnabled(enabled) {
-    for (const btn of acceptBtns) {
-      btn.disabled = !enabled;
-      btn.tabIndex = enabled ? 0 : -1;
-      if (enabled) btn.removeAttribute('aria-hidden');
-      else btn.setAttribute('aria-hidden', 'true');
-    }
+    acceptBtn.disabled = !enabled;
+    acceptBtn.tabIndex = enabled ? 0 : -1;
+    if (enabled) acceptBtn.removeAttribute('aria-hidden');
+    else acceptBtn.setAttribute('aria-hidden', 'true');
   }
 
   resetInvitation();
@@ -683,7 +1040,7 @@
     openHint.removeAttribute('aria-hidden');
 
     setAcceptEnabled(false);
-    for (const btn of acceptBtns) btn.blur();
+    acceptBtn.blur();
     treeCard.blur();
 
     treeCard.setAttribute('aria-hidden', 'true');
@@ -694,6 +1051,10 @@
 
     clearTimers();
     resetInvitation();
+
+    // Звук и музыка запускаются прямо в обработчике клика — этого требуют браузеры.
+    sfx.open();
+    music.start();
     state = 'opening';
     stage.dataset.state = 'opening';
     document.body.classList.add('is-open');
@@ -740,9 +1101,10 @@
     state = 'closing';
     stage.dataset.state = 'closing';
     document.body.classList.remove('is-open');
+    music.stop();
 
     setAcceptEnabled(false);
-    for (const btn of acceptBtns) btn.blur();
+    acceptBtn.blur();
     treeCard.blur();
 
     treeCard.setAttribute('aria-hidden', 'true');
@@ -768,8 +1130,9 @@
     accepted = true;
     stage.dataset.accepted = 'true';
     setAcceptEnabled(false);
-    for (const btn of acceptBtns) btn.blur();
-    for (const label of acceptLabels) label.textContent = INVITE.acceptDoneLabel;
+    acceptBtn.blur();
+    acceptLabel.textContent = INVITE.acceptDoneLabel;
+    sfx.accept();
 
     noteVerse.style.setProperty('--base', '.08s');
     renderVerse(noteVerse, INVITE.acceptedNote, true);
@@ -788,7 +1151,12 @@
 
   envelope.addEventListener('click', openCard);
   openHint.addEventListener('click', openCard);
-  for (const btn of acceptBtns) btn.addEventListener('click', acceptInvite);
+  acceptBtn.addEventListener('click', acceptInvite);
+
+  // Заранее готовим плеер YouTube, чтобы музыка стартовала сразу по клику.
+  const warmMusic = () => window.setTimeout(() => music.preload(), 500);
+  if (document.readyState === 'complete') warmMusic();
+  else window.addEventListener('load', warmMusic, { once: true });
 
   // Клик по любому свободному месту сцены в закрытом состоянии тоже открывает конверт.
   stage.addEventListener('click', (event) => {
@@ -809,6 +1177,7 @@
     clearTimers();
     window.clearTimeout(burstTimer);
     fireworks.clear();
+    music.stop();
     state = 'closed';
     stage.dataset.state = 'closed';
     document.body.classList.remove('is-open');
